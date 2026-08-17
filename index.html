@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>MIDI视频镜像翻转录制导出 · 乐器合成器 · 2K/60fps</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: linear-gradient(145deg, #1a1e2b 0%, #0f1119 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      padding: 20px;
+      margin: 0;
+    }
+    .card {
+      max-width: 1000px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 2.5rem;
+      padding: 2rem 2rem 2.2rem;
+      box-shadow: 0 30px 55px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #eef2ff;
+    }
+    h1 { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; font-size: 1.6rem; letter-spacing: 1px; margin-bottom: 1.2rem; color: #d9e2ff; border-bottom: 1px solid rgba(255, 255, 255, 0.2); padding-bottom: 0.7rem; }
+    h1 span { background: #3b4b6b; padding: 0.2rem 0.8rem; border-radius: 30px; font-size: 0.9rem; font-weight: 500; color: #f0f4ff; letter-spacing: 0.4px; margin-left: 0.5rem; }
+    .track-selector-area { background: rgba(25, 29, 42, 0.7); border-radius: 2rem; padding: 1rem 1.5rem; margin-bottom: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border: 1px solid rgba(255, 255, 255, 0.2); }
+    .instrument-area { background: rgba(25, 29, 42, 0.7); border-radius: 2rem; padding: 1rem 1.5rem; margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border: 1px solid rgba(255, 255, 255, 0.2); }
+    .track-label { font-weight: 600; color: #b7c6f0; display: flex; align-items: center; gap: 0.3rem; }
+    select { background: #2b3147; border: 1px solid #5a6b93; border-radius: 2rem; padding: 0.6rem 1.8rem 0.6rem 1.2rem; color: #f0f4ff; font-weight: 500; font-size: 0.95rem; cursor: pointer; outline: none; appearance: none; background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="white"><path d="M7 10l5 5 5-5z"/></svg>'); background-repeat: no-repeat; background-position: right 0.8rem center; background-size: 1.2rem; min-width: 180px; }
+    select option { background: #1e2338; color: #eef2ff; }
+    .bpm-display { background: #3a4460; border-radius: 20px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ffd966; font-weight: 600; }
+    .volume-slider { display: flex; align-items: center; gap: 0.5rem; color: #b7c6f0; }
+    input[type="range"] { width: 100px; accent-color: #ffd966; }
+    .media-panel { display: flex; flex-direction: row; flex-wrap: wrap; gap: 1.8rem; align-items: center; justify-content: center; margin-bottom: 1.5rem; }
+    .media-box { flex: 1 1 500px; display: flex; flex-direction: column; align-items: center; gap: 0.8rem; }
+    .media-label { font-weight: 500; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; color: #a8b9e0; }
+    .flip-container { width: 100%; background: #0b0d14; border-radius: 1.8rem; overflow: hidden; box-shadow: 0 18px 30px -8px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.2); position: relative; background: #1e212e; display: flex; align-items: center; justify-content: center; }
+    #videoFlipContainer { aspect-ratio: 16 / 9; }
+    .mirror-active { transform: scaleX(-1); }
+    video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .placeholder-message { color: #6b7b9c; font-size: 0.9rem; text-align: center; padding: 1rem; }
+    .playback-area { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-bottom: 1rem; background: rgba(25, 29, 42, 0.5); border-radius: 2rem; padding: 1rem 1.5rem; }
+    .recording-area { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-bottom: 1rem; background: rgba(25, 29, 42, 0.5); border-radius: 2rem; padding: 1rem 1.5rem; }
+    .convert-area { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; margin-bottom: 1.5rem; background: rgba(25, 29, 42, 0.5); border-radius: 2rem; padding: 1rem 1.5rem; }
+    .convert-sites { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .file-area { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.2rem; margin: 0.5rem 0 1.2rem; }
+    .btn { background: rgba(45, 55, 80, 0.7); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.25); padding: 0.75rem 1.5rem; border-radius: 3rem; font-weight: 500; color: #eef3ff; cursor: pointer; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem; transition: all 0.25s; background: rgba(60, 72, 105, 0.55); letter-spacing: 0.4px; }
+    .btn:hover { background: rgba(90, 108, 150, 0.7); border-color: rgba(255, 255, 255, 0.45); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); }
+    .btn.primary { background: #4f6190; border-color: #b7c2f0; font-weight: 600; }
+    .btn.play { background: #27ae60; border-color: #2ecc71; font-weight: 600; }
+    .btn.play:hover { background: #2ecc71; }
+    .btn.pause { background: #f39c12; border-color: #f1c40f; font-weight: 600; }
+    .btn.pause:hover { background: #f1c40f; }
+    .btn.stop { background: #e74c3c; border-color: #c0392b; font-weight: 600; }
+    .btn.stop:hover { background: #c0392b; }
+    .btn.record { background: #c0392b; border-color: #e74c3c; font-weight: 600; animation: pulse 1.5s infinite; }
+    .btn.record:hover { background: #e74c3c; }
+    .btn.record.stop { background: #7f8c8d; border-color: #95a5a6; animation: none; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.6); } 70% { box-shadow: 0 0 0 12px rgba(231, 76, 60, 0); } 100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); } }
+    .btn.export-video { background: #9b6f4a; border-color: #e7c8a0; font-weight: 600; }
+    .btn.export-video:hover { background: #b8875a; }
+    .btn.convert-site { background: #2980b9; border-color: #3498db; font-weight: 500; font-size: 0.85rem; padding: 0.5rem 1rem; }
+    .btn.convert-site:hover { background: #3498db; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+    input[type="file"] { display: none; }
+    .midi-status { background: #1b1f2d; border-radius: 2rem; padding: 0.6rem 1.4rem; display: flex; align-items: center; gap: 0.8rem; font-size: 0.9rem; color: #cad2f0; flex-wrap: wrap; justify-content: center; }
+    .badge { background: #2f3854; border-radius: 20px; padding: 0.25rem 1rem; font-weight: 600; color: #d2dcff; }
+    .note-indicator { display: flex; align-items: center; gap: 0.4rem; }
+    .led { width: 12px; height: 12px; border-radius: 50%; background: #4a5568; box-shadow: 0 0 6px #1a1e2b; transition: background 0.07s, box-shadow 0.07s; }
+    .led.active { background: #ffbb4a; box-shadow: 0 0 18px #f0a500, 0 0 6px #ffb82e; }
+    .progress-bar { width: 100%; height: 6px; background: #2b3147; border-radius: 3px; overflow: hidden; margin-top: 0.5rem; }
+    .progress-fill { height: 100%; background: #ffd966; width: 0%; transition: width 0.1s linear; }
+    .info-text { font-size: 0.8rem; color: #9aa9cc; }
+    hr { border-color: rgba(255, 255, 255, 0.15); margin: 1.2rem 0 0.8rem; }
+    .footer-note { text-align: center; font-size: 0.8rem; color: #6f7b9c; }
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: #1e2338; border-radius: 1.5rem; padding: 2rem; max-width: 500px; width: 90%; border: 1px solid rgba(255,255,255,0.2); }
+    .modal h3 { color: #ffd966; margin-bottom: 1rem; }
+    .modal p { color: #b7c6f0; margin-bottom: 0.8rem; font-size: 0.9rem; }
+    .modal .btn-row { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.5rem; }
+    .video-status-badge {
+      display: inline-block;
+      padding: 0.2rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-left: 0.5rem;
+    }
+    .status-ready { background: #27ae60; color: white; }
+    .status-loading { background: #f39c12; color: white; }
+    .status-error { background: #e74c3c; color: white; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🎹 MIDI视频镜像翻转 · 合成器 <span>2K/60fps</span></h1>
+
+    <div class="track-selector-area">
+      <div class="track-label">🎚️ 控制音轨/通道：</div>
+      <select id="trackSelect"><option value="all">全部音轨 (默认)</option></select>
+      <span class="bpm-display" id="bpmDisplay">BPM: 120</span>
+      <span class="info-text" id="trackCountInfo">未加载MIDI</span>
+    </div>
+    
+    <div class="instrument-area">
+      <div class="track-label">🎻 乐器音色：</div>
+      <select id="instrumentSelect">
+        <option value="piano">钢琴</option><option value="violin">小提琴</option><option value="cello">大提琴</option>
+        <option value="flute">长笛</option><option value="clarinet">单簧管</option><option value="trumpet">小号</option>
+        <option value="saxophone">萨克斯</option><option value="guitar">吉他</option><option value="organ">管风琴</option>
+        <option value="pad">合成铺底</option><option value="bass">贝斯</option><option value="marimba">马林巴</option>
+        <option value="musicbox">八音盒</option>
+      </select>
+      <div class="volume-slider"><span>🔊 音量</span><input type="range" id="volumeSlider" min="0" max="100" value="70" step="1"><span id="volumeValue">70%</span></div>
+    </div>
+
+    <div class="media-panel">
+      <div class="media-box">
+        <div class="media-label">
+          🎬 视频预览
+          <span id="videoStatusBadge" class="video-status-badge status-error">未加载</span>
+        </div>
+        <div id="videoFlipContainer" class="flip-container">
+          <video id="displayVideo" src="" muted loop playsinline crossorigin="anonymous" preload="auto"></video>
+          <div id="videoPlaceholder" class="placeholder-message">📁 请加载视频文件</div>
+        </div>
+        <div class="info-text" id="videoInfo">未选择视频</div>
+      </div>
+    </div>
+
+    <div class="playback-area">
+      <button class="btn play" id="playBtn" disabled>▶ 播放并录制</button>
+      <button class="btn pause" id="pauseBtn" disabled>⏸ 暂停</button>
+      <button class="btn stop" id="stopBtn" disabled>⏹ 停止</button>
+      <span class="info-text" id="playbackStatus">未加载MIDI</span>
+    </div>
+    
+    <div class="recording-area">
+      <button class="btn record" id="recordBtn" disabled>🔴 手动录制</button>
+      <button class="btn export-video" id="exportWebMBtn" disabled>🎬 导出WebM</button>
+      <span class="info-text" id="recordingStatus">就绪</span>
+    </div>
+    
+    <div class="convert-area">
+      <span class="info-text" style="font-weight:600;">🔄 在线转换MP4：</span>
+      <div class="convert-sites">
+        <button class="btn convert-site" id="convertCloudConvert" disabled>CloudConvert</button>
+        <button class="btn convert-site" id="convertConvertio" disabled>Convertio</button>
+        <button class="btn convert-site" id="convertZamzar" disabled>Zamzar</button>
+        <button class="btn convert-site" id="convertFreeConvert" disabled>FreeConvert</button>
+      </div>
+      <span class="info-text" id="convertStatus">录制完成后可选择在线转换网站</span>
+    </div>
+    
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    
+    <div class="file-area">
+      <input type="file" id="videoInput" accept="video/*">
+      <button class="btn primary" id="uploadVideoBtn">🎥 选择视频</button>
+      <input type="file" id="midiInput" accept=".mid,.midi">
+      <button class="btn primary" id="uploadMidiBtn">🎵 加载MIDI文件</button>
+    </div>
+    
+    <div class="midi-status">
+      <div class="note-indicator"><span class="led" id="noteLed"></span><span id="midiStateText">未加载MIDI</span></div>
+      <span class="badge" id="activeNoteDisplay">—</span>
+      <span class="info-text" id="mirrorState">🔹 镜像状态: 正常</span>
+    </div>
+    <hr>
+    <div class="footer-note">💡 视频镜像翻转 | 2K 60fps | 每次翻转重新开始 | 播放自动录制</div>
+  </div>
+  
+  <div class="modal-overlay" id="convertModal">
+    <div class="modal">
+      <h3>🌐 在线转换MP4</h3>
+      <p>WebM视频已自动下载到您的设备。</p>
+      <p>点击下方按钮将打开在线转换网站。</p>
+      <div class="btn-row"><button class="btn primary" id="modalOpenSite">🌐 打开转换网站</button><button class="btn" id="modalClose">关闭</button></div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const $=id=>document.getElementById(id);
+      const videoInput=$('videoInput'),midiInput=$('midiInput');
+      const displayVideo=$('displayVideo'),videoPlaceholder=$('videoPlaceholder');
+      const videoFlipContainer=$('videoFlipContainer');
+      const videoInfo=$('videoInfo'),videoStatusBadge=$('videoStatusBadge');
+      const noteLed=$('noteLed'),midiStateText=$('midiStateText'),activeNoteDisplay=$('activeNoteDisplay'),mirrorState=$('mirrorState');
+      const trackSelect=$('trackSelect'),trackCountInfo=$('trackCountInfo'),bpmDisplay=$('bpmDisplay');
+      const instrumentSelect=$('instrumentSelect'),volumeSlider=$('volumeSlider'),volumeValue=$('volumeValue');
+      const playBtn=$('playBtn'),pauseBtn=$('pauseBtn'),stopBtn=$('stopBtn'),playbackStatus=$('playbackStatus');
+      const recordBtn=$('recordBtn'),exportWebMBtn=$('exportWebMBtn'),recordingStatus=$('recordingStatus'),progressFill=$('progressFill');
+      const convertCloudConvert=$('convertCloudConvert'),convertConvertio=$('convertConvertio'),convertZamzar=$('convertZamzar'),convertFreeConvert=$('convertFreeConvert'),convertStatus=$('convertStatus');
+      const convertModal=$('convertModal'),modalOpenSite=$('modalOpenSite'),modalClose=$('modalClose');
+
+      let activeMidiAccess=null,midiInputs=[],parsedTracks=[],selectedTrackIndex='all',midiBPM=120,midiTicksPerBeat=480,isMirrored=false;
+      let midiPlayerTimer=null,midiPlayerEvents=[],midiPlayerIndex=0,midiPlayerPaused=false,midiPlayerStopped=false,totalPlaybackDuration=0,pauseTimeRemaining=0,scheduledEventTime=0;
+      let mediaRecorder=null,recordedChunks=[],isRecording=false,recordingCanvas=null,recordingCtx=null,combinedStream=null,recordingStartTime=0,lastRecordedBlob=null,pendingConvertUrl=null;
+      let audioContext=null,masterGainNode=null,audioDestinationForRecording=null,currentInstrument='piano',currentVolume=0.7;
+      const activeVoices=new Map();
+      
+      // 视频加载状态追踪
+      let videoLoaded = false;
+      let videoLoadAttempts = 0;
+      
+      const convertSites={cloudconvert:'https://cloudconvert.com/webm-to-mp4',convertio:'https://convertio.co/webm-mp4/',zamzar:'https://www.zamzar.com/convert/webm-to-mp4/',freeconvert:'https://www.freeconvert.com/webm-to-mp4'};
+
+      function showConvertModal(url){pendingConvertUrl=url;convertModal.classList.add('active');}
+      function hideConvertModal(){convertModal.classList.remove('active');pendingConvertUrl=null;}
+      modalOpenSite.addEventListener('click',()=>{if(pendingConvertUrl)window.open(pendingConvertUrl,'_blank');hideConvertModal();});
+      modalClose.addEventListener('click',hideConvertModal);
+      convertModal.addEventListener('click',(e)=>{if(e.target===convertModal)hideConvertModal();});
+
+      function exportWebMAndPromptConvert(siteUrl){
+        if(!lastRecordedBlob){alert('没有录制内容');return;}
+        const url=URL.createObjectURL(lastRecordedBlob),link=document.createElement('a');link.href=url;link.download=`midi-mirror-2k-${Date.now()}.webm`;link.click();URL.revokeObjectURL(url);
+        recordingStatus.textContent='WebM已下载(2K)';showConvertModal(siteUrl);
+      }
+      convertCloudConvert.addEventListener('click',()=>exportWebMAndPromptConvert(convertSites.cloudconvert));
+      convertConvertio.addEventListener('click',()=>exportWebMAndPromptConvert(convertSites.convertio));
+      convertZamzar.addEventListener('click',()=>exportWebMAndPromptConvert(convertSites.zamzar));
+      convertFreeConvert.addEventListener('click',()=>exportWebMAndPromptConvert(convertSites.freeconvert));
+
+      // 更新视频状态显示
+      function updateVideoStatus(status) {
+        videoStatusBadge.className = 'video-status-badge';
+        switch(status) {
+          case 'ready':
+            videoStatusBadge.classList.add('status-ready');
+            videoStatusBadge.textContent = '已就绪';
+            videoLoaded = true;
+            break;
+          case 'loading':
+            videoStatusBadge.classList.add('status-loading');
+            videoStatusBadge.textContent = '加载中...';
+            videoLoaded = false;
+            break;
+          case 'error':
+            videoStatusBadge.classList.add('status-error');
+            videoStatusBadge.textContent = '加载失败';
+            videoLoaded = false;
+            break;
+          default:
+            videoStatusBadge.classList.add('status-error');
+            videoStatusBadge.textContent = '未加载';
+            videoLoaded = false;
+        }
+      }
+
+      function initAudioContext(){
+        if(!audioContext){audioContext=new (window.AudioContext||window.webkitAudioContext)();masterGainNode=audioContext.createGain();masterGainNode.gain.value=currentVolume;audioDestinationForRecording=audioContext.createMediaStreamDestination();masterGainNode.connect(audioContext.destination);masterGainNode.connect(audioDestinationForRecording);}
+        if(audioContext.state==='suspended')audioContext.resume();
+      }
+      function setVolume(v){currentVolume=v/100;if(masterGainNode)masterGainNode.gain.setTargetAtTime(currentVolume,audioContext.currentTime,0.01);volumeValue.textContent=v+'%';}
+      function setInstrument(i){currentInstrument=i;}
+      function midiToFrequency(n){return 440*Math.pow(2,(n-69)/12);}
+      
+      function createInstrumentVoice(nn,vel){
+        if(!audioContext||!masterGainNode)return null;
+        const f=midiToFrequency(nn),vg=Math.min(1,vel/127),now=audioContext.currentTime,vgain=audioContext.createGain();vgain.gain.value=0;vgain.connect(masterGainNode);
+        switch(currentInstrument){
+          case 'piano':return createPianoVoice(f,vg,vgain,now);case 'violin':return createViolinVoice(f,vg,vgain,now);case 'cello':return createCelloVoice(f,vg,vgain,now);
+          case 'flute':return createFluteVoice(f,vg,vgain,now);case 'clarinet':return createClarinetVoice(f,vg,vgain,now);case 'trumpet':return createTrumpetVoice(f,vg,vgain,now);
+          case 'saxophone':return createSaxophoneVoice(f,vg,vgain,now);case 'guitar':return createGuitarVoice(f,vg,vgain,now);case 'organ':return createOrganVoice(f,vg,vgain,now);
+          case 'pad':return createPadVoice(f,vg,vgain,now);case 'bass':return createBassVoice(f,vg,vgain,now);case 'marimba':return createMarimbaVoice(f,vg,vgain,now);
+          case 'musicbox':return createMusicBoxVoice(f,vg,vgain,now);default:return createPianoVoice(f,vg,vgain,now);
+        }
+      }
+      function createPianoVoice(f,vg,vgain,now){const o=[];[{r:1,g:1},{r:2,g:.5},{r:3,g:.25},{r:4,g:.12},{r:5,g:.06}].forEach(h=>{const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='triangle';osc.frequency.value=f*h.r;og.gain.value=h.g*vg*.3;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.8,now+.005);vgain.gain.exponentialRampToValueAtTime(vg*.3,now+.5);vgain.gain.exponentialRampToValueAtTime(.001,now+3);return{oscillators:o,voiceGain:vgain};}
+      function createViolinVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sawtooth';osc.frequency.value=f;const vib=audioContext.createOscillator(),vibg=audioContext.createGain();vib.frequency.value=5;vibg.gain.value=3;vib.connect(vibg);vibg.connect(osc.frequency);vib.start(now);og.gain.value=vg*.4;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og},{osc:vib,oscGain:vibg});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.7,now+.1);vgain.gain.setValueAtTime(vg*.7,now+.5);vgain.gain.exponentialRampToValueAtTime(.001,now+2);return{oscillators:o,voiceGain:vgain};}
+      function createCelloVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sawtooth';osc.frequency.value=f;og.gain.value=vg*.5;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.8,now+.2);vgain.gain.setValueAtTime(vg*.6,now+.8);vgain.gain.exponentialRampToValueAtTime(.001,now+3);return{oscillators:o,voiceGain:vgain};}
+      function createFluteVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sine';osc.frequency.value=f;og.gain.value=vg*.6;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});const n=audioContext.createOscillator(),ng=audioContext.createGain();n.type='triangle';n.frequency.value=f*2;ng.gain.value=vg*.1;n.connect(ng);ng.connect(vgain);n.start(now);o.push({osc:n,oscGain:ng});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.7,now+.05);vgain.gain.exponentialRampToValueAtTime(.001,now+1.5);return{oscillators:o,voiceGain:vgain};}
+      function createClarinetVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='square';osc.frequency.value=f;og.gain.value=vg*.4;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.6,now+.03);vgain.gain.setValueAtTime(vg*.5,now+.3);vgain.gain.exponentialRampToValueAtTime(.001,now+2);return{oscillators:o,voiceGain:vgain};}
+      function createTrumpetVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sawtooth';osc.frequency.value=f;og.gain.value=vg*.5;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.9,now+.02);vgain.gain.setValueAtTime(vg*.7,now+.2);vgain.gain.exponentialRampToValueAtTime(.001,now+1.5);return{oscillators:o,voiceGain:vgain};}
+      function createSaxophoneVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sawtooth';osc.frequency.value=f;const filt=audioContext.createBiquadFilter();filt.type='lowpass';filt.frequency.value=2000;filt.Q.value=2;og.gain.value=vg*.5;osc.connect(og);og.connect(filt);filt.connect(vgain);osc.start(now);o.push({osc,oscGain:og,filter:filt});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.8,now+.08);vgain.gain.exponentialRampToValueAtTime(.001,now+2.5);return{oscillators:o,voiceGain:vgain};}
+      function createGuitarVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='triangle';osc.frequency.value=f;og.gain.value=vg*.4;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});vgain.gain.setValueAtTime(vg*.9,now);vgain.gain.exponentialRampToValueAtTime(vg*.1,now+.3);vgain.gain.exponentialRampToValueAtTime(.001,now+1.5);return{oscillators:o,voiceGain:vgain};}
+      function createOrganVoice(f,vg,vgain,now){const o=[];[1,2,3,4,6,8].forEach(r=>{const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='triangle';osc.frequency.value=f*r;og.gain.value=(vg*.3)/r;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});});vgain.gain.setValueAtTime(vg*.8,now);return{oscillators:o,voiceGain:vgain};}
+      function createPadVoice(f,vg,vgain,now){const o=[];const o1=audioContext.createOscillator(),og1=audioContext.createGain();o1.type='sine';o1.frequency.value=f;og1.gain.value=vg*.3;o1.connect(og1);og1.connect(vgain);o1.start(now);o.push({osc:o1,oscGain:og1});const o2=audioContext.createOscillator(),og2=audioContext.createGain();o2.type='sine';o2.frequency.value=f*1.005;og2.gain.value=vg*.3;o2.connect(og2);og2.connect(vgain);o2.start(now);o.push({osc:o2,oscGain:og2});vgain.gain.setValueAtTime(0,now);vgain.gain.linearRampToValueAtTime(vg*.6,now+.5);return{oscillators:o,voiceGain:vgain};}
+      function createBassVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sawtooth';osc.frequency.value=f;og.gain.value=vg*.6;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});vgain.gain.setValueAtTime(vg*.9,now);vgain.gain.exponentialRampToValueAtTime(vg*.3,now+.2);vgain.gain.exponentialRampToValueAtTime(.001,now+2);return{oscillators:o,voiceGain:vgain};}
+      function createMarimbaVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sine';osc.frequency.value=f;og.gain.value=vg*.5;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});const c=audioContext.createOscillator(),cg=audioContext.createGain();c.type='triangle';c.frequency.value=f*3;cg.gain.setValueAtTime(vg*.3,now);cg.gain.exponentialRampToValueAtTime(.001,now+.05);c.connect(cg);cg.connect(vgain);c.start(now);c.stop(now+.05);o.push({osc:c,oscGain:cg});vgain.gain.setValueAtTime(vg*.8,now);vgain.gain.exponentialRampToValueAtTime(vg*.01,now+.8);vgain.gain.exponentialRampToValueAtTime(.001,now+1.5);return{oscillators:o,voiceGain:vgain};}
+      function createMusicBoxVoice(f,vg,vgain,now){const o=[];const osc=audioContext.createOscillator(),og=audioContext.createGain();osc.type='sine';osc.frequency.value=f;og.gain.value=vg*.4;osc.connect(og);og.connect(vgain);osc.start(now);o.push({osc,oscGain:og});const o2=audioContext.createOscillator(),og2=audioContext.createGain();o2.type='sine';o2.frequency.value=f*3;og2.gain.value=vg*.15;o2.connect(og2);og2.connect(vgain);o2.start(now);o.push({osc:o2,oscGain:og2});vgain.gain.setValueAtTime(vg*.7,now);vgain.gain.exponentialRampToValueAtTime(vg*.05,now+.5);vgain.gain.exponentialRampToValueAtTime(.001,now+2);return{oscillators:o,voiceGain:vgain};}
+      function stopNote(nn){const v=activeVoices.get(nn);if(v){const now=audioContext.currentTime;v.voiceGain.gain.exponentialRampToValueAtTime(.001,now+.1);setTimeout(()=>{v.oscillators.forEach(({osc,oscGain,filter})=>{try{osc.stop();osc.disconnect();oscGain.disconnect();if(filter)filter.disconnect();}catch(e){}});v.voiceGain.disconnect();},200);activeVoices.delete(nn);}}
+      function playNote(nn,vel){initAudioContext();stopNote(nn);const voice=createInstrumentVoice(nn,vel);if(voice)activeVoices.set(nn,voice);}
+      function stopAllNotes(){activeVoices.forEach((v,nn)=>stopNote(nn));activeVoices.clear();}
+
+      function applyMirrorState(sm){
+        videoFlipContainer.classList[sm?'add':'remove']('mirror-active');
+        isMirrored=sm;
+        mirrorState.textContent=sm?'🔹 镜像状态: 翻转中':'🔹 镜像状态: 正常';
+        noteLed.classList[sm?'add':'remove']('active');
+      }
+      function toggleMirror(){
+        applyMirrorState(!isMirrored);
+        if(displayVideo.src&&displayVideo.src!==window.location.href){
+          displayVideo.currentTime=0;
+          displayVideo.play().catch(()=>{});
+        }
+      }
+      function resetMirror(){applyMirrorState(false);activeNoteDisplay.textContent='—';if(displayVideo.src&&displayVideo.src!==window.location.href){displayVideo.currentTime=0;displayVideo.play().catch(()=>{});}}
+      function noteOn(nn,vel=100){toggleMirror();playNote(nn,vel);activeNoteDisplay.textContent=`音符: ${nn}`;}
+      function noteOff(nn){stopNote(nn);}
+      function allNotesOff(){stopAllNotes();}
+
+      // 检查视频是否可用（宽松条件）
+      function isVideoAvailable() {
+        // 检查是否有视频源
+        if (!displayVideo.src || displayVideo.src === window.location.href) {
+          return false;
+        }
+        // 检查视频是否有画面（不要求readyState，只要加载了源就认为可用）
+        if (displayVideo.videoWidth > 0 && displayVideo.videoHeight > 0) {
+          return true;
+        }
+        // 如果videoWidth为0但src存在，可能是还在加载中，也认为可用
+        if (displayVideo.src && displayVideo.src !== window.location.href) {
+          return true;
+        }
+        return false;
+      }
+
+      function createRecordingCanvas(){
+        recordingCanvas=document.createElement('canvas');
+        // 如果有视频尺寸信息，按比例设置；否则使用默认16:9
+        if(displayVideo.videoWidth&&displayVideo.videoHeight){
+          const vw=displayVideo.videoWidth,vh=displayVideo.videoHeight;
+          const targetWidth=2560;
+          const targetHeight=Math.round(targetWidth*(vh/vw));
+          recordingCanvas.width=targetWidth;
+          recordingCanvas.height=targetHeight;
+        }else{
+          recordingCanvas.width=2560;
+          recordingCanvas.height=1440;
+        }
+        recordingCtx=recordingCanvas.getContext('2d');
+        recordingCtx.imageSmoothingEnabled=true;
+        recordingCtx.imageSmoothingQuality='high';
+      }
+
+      function drawFrameToCanvas(){
+        if(!recordingCtx||!recordingCanvas)return;
+        const w=recordingCanvas.width,h=recordingCanvas.height;
+        recordingCtx.fillStyle='#0b0d14';
+        recordingCtx.fillRect(0,0,w,h);
+        // 即使readyState不够，也尝试绘制
+        try {
+          const m=videoFlipContainer.classList.contains('mirror-active');
+          recordingCtx.save();
+          if(m){recordingCtx.scale(-1,1);recordingCtx.drawImage(displayVideo,-w,0,w,h);}
+          else recordingCtx.drawImage(displayVideo,0,0,w,h);
+          recordingCtx.restore();
+        } catch(e) {
+          // 如果绘制失败，忽略（可能视频还没准备好）
+        }
+      }
+
+      async function startRecording(){
+        if(isRecording)return;
+        
+        // 宽松的视频检查
+        if(!isVideoAvailable()){
+          alert('❌ 未检测到视频\n\n请先点击"选择视频"按钮加载一个视频文件。\n\n支持的格式：MP4、WebM、OGG、MOV');
+          return false;
+        }
+        
+        initAudioContext();
+        createRecordingCanvas();
+        
+        const vs=recordingCanvas.captureStream(60);
+        if(!audioDestinationForRecording){audioDestinationForRecording=audioContext.createMediaStreamDestination();masterGainNode.connect(audioDestinationForRecording);}
+        combinedStream=new MediaStream([...vs.getVideoTracks(),...audioDestinationForRecording.stream.getAudioTracks()]);
+        
+        const mts=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+        let smt='';for(const mt of mts){if(MediaRecorder.isTypeSupported(mt)){smt=mt;break;}}
+        if(!smt){alert('浏览器不支持音视频录制');return false;}
+        
+        recordedChunks=[];
+        mediaRecorder=new MediaRecorder(combinedStream,{mimeType:smt,videoBitsPerSecond:40000000,audioBitsPerSecond:320000});
+        mediaRecorder.ondataavailable=(e)=>{if(e.data.size>0)recordedChunks.push(e.data);};
+        mediaRecorder.onstop=()=>{lastRecordedBlob=new Blob(recordedChunks,{type:'video/webm'});exportWebMBtn.disabled=false;convertCloudConvert.disabled=false;convertConvertio.disabled=false;convertZamzar.disabled=false;convertFreeConvert.disabled=false;recordingStatus.textContent=`录制完成(${recordingCanvas.width}x${recordingCanvas.height} 60fps)`;updateRecordingUI(false);};
+        
+        mediaRecorder.start(16);
+        isRecording=true;recordingStartTime=Date.now();
+        updateRecordingUI(true);
+        recordingStatus.textContent=`录制中(${recordingCanvas.width}x${recordingCanvas.height} 60fps)...`;
+        requestAnimationFrame(drawLoop);
+        return true;
+      }
+      
+      function updateRecordingUI(rec){
+        if(rec){recordBtn.textContent='⏹ 停止录制';recordBtn.classList.add('stop');recordBtn.disabled=false;}
+        else{recordBtn.textContent='🔴 手动录制';recordBtn.classList.remove('stop');recordBtn.disabled=true;}
+        exportWebMBtn.disabled=rec;
+        [convertCloudConvert,convertConvertio,convertZamzar,convertFreeConvert].forEach(x=>x.disabled=rec||!lastRecordedBlob);
+      }
+      function drawLoop(){if(!isRecording)return;drawFrameToCanvas();if(totalPlaybackDuration>0)progressFill.style.width=Math.min(100,((Date.now()-recordingStartTime)/totalPlaybackDuration)*100)+'%';requestAnimationFrame(drawLoop);}
+      function stopRecording(){if(!isRecording||!mediaRecorder)return;isRecording=false;if(mediaRecorder.state==='recording'){mediaRecorder.requestData();mediaRecorder.stop();}if(combinedStream)combinedStream.getTracks().forEach(t=>t.stop());progressFill.style.width='0%';updateRecordingUI(false);}
+      function exportWebM(){if(!lastRecordedBlob){alert('没有录制内容');return;}const url=URL.createObjectURL(lastRecordedBlob),link=document.createElement('a');link.href=url;link.download=`midi-mirror-2k-${Date.now()}.webm`;link.click();URL.revokeObjectURL(url);recordingStatus.textContent='WebM已导出(2K)';}
+      recordBtn.addEventListener('click',()=>isRecording?stopRecording():startRecording());
+      exportWebMBtn.addEventListener('click',exportWebM);
+
+      function getTickDurationMs(dt){return(dt*(60/midiBPM)/midiTicksPerBeat)*1000;}
+      function rebuildPlayerEventsFromTracks(){
+        if(!parsedTracks?.length){midiPlayerEvents=[];totalPlaybackDuration=0;return;}
+        let filtered=selectedTrackIndex==='all'?parsedTracks:parsedTracks.filter(t=>t.trackIndex===parseInt(selectedTrackIndex));
+        const all=[];filtered.forEach(t=>t.events.forEach(e=>all.push({...e,trackIndex:t.trackIndex})));all.sort((a,b)=>a.tickTime-b.tickTime);
+        midiPlayerEvents=[];let last=0;all.forEach(e=>{const d=getTickDurationMs(e.tickTime-last);midiPlayerEvents.push({deltaTime:Math.max(0,d),type:e.type,noteNumber:e.noteNumber,velocity:e.velocity||(e.type==='noteOn'?100:0),tickTime:e.tickTime});last=e.tickTime;});
+        totalPlaybackDuration=all.length?getTickDurationMs(all[all.length-1].tickTime)+2000:0;
+      }
+      function populateTrackSelector(tracks){
+        trackSelect.innerHTML='<option value="all">全部音轨 (默认)</option>';
+        tracks.forEach(t=>{const o=document.createElement('option');o.value=t.trackIndex;o.textContent=`轨道 ${t.trackIndex} - ${t.trackName} (${t.events.filter(e=>e.type==='noteOn').length} 音符)`;trackSelect.appendChild(o);});
+        trackCountInfo.textContent=`共 ${tracks.length} 个轨道`;trackSelect.value='all';selectedTrackIndex='all';
+      }
+      trackSelect.addEventListener('change',(e)=>{selectedTrackIndex=e.target.value;stopMidiFilePlayer();allNotesOff();resetMirror();rebuildPlayerEventsFromTracks();if(midiPlayerEvents.length){startMidiFilePlayer(midiPlayerEvents);midiStateText.textContent=`MIDI文件 (轨道筛选) - BPM:${midiBPM}`;}else midiStateText.textContent='所选轨道无音符事件';});
+      instrumentSelect.addEventListener('change',e=>setInstrument(e.target.value));
+      volumeSlider.addEventListener('input',e=>setVolume(parseInt(e.target.value)));
+
+      async function handleMidiFile(file){
+        stopMidiFilePlayer();if(isRecording)stopRecording();allNotesOff();resetMirror();parsedTracks=[];midiPlayerEvents=[];trackSelect.innerHTML='<option value="all">全部音轨 (默认)</option>';trackCountInfo.textContent='未加载MIDI';
+        try{
+          const buf=await file.arrayBuffer(),r=parseMidiFileWithTracks(new Uint8Array(buf));parsedTracks=r.tracks;midiBPM=r.bpm;midiTicksPerBeat=r.ticksPerBeat;bpmDisplay.textContent=`BPM: ${midiBPM}`;
+          if(!parsedTracks.length){alert('MIDI文件中未找到包含音符的轨道。');midiStateText.textContent='无音符轨道';updatePlaybackButtons(false,false);return;}
+          populateTrackSelector(parsedTracks);selectedTrackIndex='all';rebuildPlayerEventsFromTracks();midiStateText.textContent=`MIDI文件: ${file.name} | BPM:${midiBPM}`;updatePlaybackButtons(false,false);playBtn.disabled=false;playbackStatus.textContent='就绪 - 点击播放自动录制(2K 60fps)';
+        }catch(err){alert('解析失败: '+err.message);midiStateText.textContent='MIDI解析错误';updatePlaybackButtons(false,false);}
+      }
+      function parseMidiFileWithTracks(data){
+        const tracks=[];let pos=0,ticksPerBeat=480,bpm=120;if(data.length<14)return{tracks,bpm,ticksPerBeat};if(String.fromCharCode(...data.slice(pos,pos+4))!=='MThd')throw new Error('不是有效的MIDI文件');pos+=4;const hl=(data[pos]<<24)|(data[pos+1]<<16)|(data[pos+2]<<8)|data[pos+3];pos+=4;ticksPerBeat=(data[pos+4]<<8)|data[pos+5];pos+=hl;let ti=0;
+        while(pos<data.length-8){const ct=String.fromCharCode(...data.slice(pos,pos+4));pos+=4;const cl=(data[pos]<<24)|(data[pos+1]<<16)|(data[pos+2]<<8)|data[pos+3];pos+=4;if(ct!=='MTrk'){pos+=cl;continue;}const te=pos+cl;let rs=null,events=[],tickTime=0,trackName=`轨道 ${ti}`;
+          while(pos<te){let dr=readVarInt(data,pos);pos=dr.nextPos;tickTime+=dr.value;let et=data[pos],sb=et;if(et<0x80){if(rs===null){pos++;continue;}sb=rs;}else{pos++;rs=et;}const mt=sb&0xF0;
+            if(mt===0x90||mt===0x80){if(pos+1>=te)break;const nn=data[pos],v=data[pos+1];pos+=2;if((mt===0x90&&v>0))events.push({tickTime,type:'noteOn',noteNumber:nn,velocity:v});else if(mt===0x80||(mt===0x90&&v===0))events.push({tickTime,type:'noteOff',noteNumber:nn,velocity:0});}
+            else if(sb===0xFF){if(pos>=te)break;const metaType=data[pos++];const mlr=readVarInt(data,pos);pos=mlr.nextPos;if(metaType===0x03&&mlr.value>0){trackName=new TextDecoder('utf-8').decode(data.slice(pos,pos+mlr.value)).replace(/[^\x20-\x7E]/g,'').trim()||trackName;}else if(metaType===0x51&&mlr.value===3){bpm=Math.round(60000000/((data[pos]<<16)|(data[pos+1]<<8)|data[pos+2]));}pos+=mlr.value;}
+            else if(mt===0xB0||mt===0xE0)pos+=2;else if(mt===0xC0||mt===0xD0)pos+=1;else break;}
+          if(events.length)tracks.push({trackIndex:ti,trackName,events});ti++;pos=te;}
+        return{tracks,bpm,ticksPerBeat};
+      }
+      function readVarInt(data,offset){let v=0,p=offset;for(let i=0;i<4;i++){if(p>=data.length)break;const b=data[p];v=(v<<7)|(b&0x7F);p++;if(!(b&0x80))break;}return{value:v,nextPos:p};}
+
+      function updatePlaybackButtons(playing,paused){
+        if(playing){playBtn.disabled=true;pauseBtn.disabled=false;stopBtn.disabled=false;playbackStatus.textContent='播放并录制中...';}
+        else if(paused){playBtn.disabled=false;pauseBtn.disabled=true;stopBtn.disabled=false;playbackStatus.textContent='已暂停';}
+        else{playBtn.disabled=!midiPlayerEvents.length;pauseBtn.disabled=true;stopBtn.disabled=true;playbackStatus.textContent=midiPlayerEvents.length?'已停止':'未加载MIDI';}
+      }
+      function startMidiFilePlayer(events){stopMidiFilePlayer();if(!events?.length)return;midiPlayerEvents=events;midiPlayerIndex=0;midiPlayerPaused=false;midiPlayerStopped=false;startRecording().then(s=>{if(!s)recordingStatus.textContent='录制启动失败';});updatePlaybackButtons(true,false);scheduleNextEvent();}
+      function scheduleNextEvent(){
+        if(!midiPlayerEvents?.length||midiPlayerIndex>=midiPlayerEvents.length){stopMidiFilePlayer();midiStateText.textContent=`MIDI播放结束 | BPM:${midiBPM}`;updatePlaybackButtons(false,false);playBtn.disabled=false;playbackStatus.textContent='播放结束';if(isRecording)setTimeout(()=>stopRecording(),2000);return;}
+        if(midiPlayerPaused||midiPlayerStopped)return;const ev=midiPlayerEvents[midiPlayerIndex];const delay=Math.max(0,ev.deltaTime||0);scheduledEventTime=Date.now()+delay;
+        midiPlayerTimer=setTimeout(()=>{if(midiPlayerPaused||midiPlayerStopped)return;if(ev.type==='noteOn')noteOn(ev.noteNumber,ev.velocity);else if(ev.type==='noteOff')noteOff(ev.noteNumber);midiPlayerIndex++;scheduleNextEvent();},delay);
+      }
+      function pauseMidiFilePlayer(){if(!midiPlayerTimer||midiPlayerPaused)return;clearTimeout(midiPlayerTimer);midiPlayerTimer=null;pauseTimeRemaining=Math.max(0,scheduledEventTime-Date.now());midiPlayerPaused=true;if(isRecording&&mediaRecorder?.state==='recording'){mediaRecorder.pause();recordingStatus.textContent='录制已暂停';}updatePlaybackButtons(false,true);midiStateText.textContent=`MIDI已暂停 | BPM:${midiBPM}`;}
+      function resumeMidiFilePlayer(){if(!midiPlayerPaused)return;midiPlayerPaused=false;midiPlayerStopped=false;if(isRecording&&mediaRecorder?.state==='paused'){mediaRecorder.resume();recordingStatus.textContent='录制中(2K 60fps)...';}updatePlaybackButtons(true,false);midiStateText.textContent=`MIDI播放中 | BPM:${midiBPM}`;midiPlayerTimer=setTimeout(()=>{if(midiPlayerPaused||midiPlayerStopped)return;const ev=midiPlayerEvents[midiPlayerIndex];if(ev){if(ev.type==='noteOn')noteOn(ev.noteNumber,ev.velocity);else if(ev.type==='noteOff')noteOff(ev.noteNumber);}midiPlayerIndex++;scheduleNextEvent();},pauseTimeRemaining);}
+      function stopMidiFilePlayer(){if(midiPlayerTimer){clearTimeout(midiPlayerTimer);midiPlayerTimer=null;}midiPlayerPaused=false;midiPlayerStopped=true;midiPlayerIndex=0;allNotesOff();resetMirror();if(isRecording)stopRecording();updatePlaybackButtons(false,false);playBtn.disabled=!midiPlayerEvents.length;playbackStatus.textContent=midiPlayerEvents.length?'已停止':'未加载MIDI';midiStateText.textContent=midiPlayerEvents.length?`MIDI已停止 | BPM:${midiBPM}`:'未加载MIDI';}
+      playBtn.addEventListener('click',()=>{initAudioContext();if(midiPlayerPaused)resumeMidiFilePlayer();else{midiPlayerIndex=0;midiPlayerStopped=false;resetMirror();startMidiFilePlayer(midiPlayerEvents);}});
+      pauseBtn.addEventListener('click',pauseMidiFilePlayer);stopBtn.addEventListener('click',stopMidiFilePlayer);
+
+      async function enableWebMidi(){try{if(!navigator.requestMIDIAccess){midiStateText.textContent='不支持Web MIDI';return;}const access=await navigator.requestMIDIAccess();activeMidiAccess=access;const connect=()=>{midiInputs=[];for(let input of access.inputs.values()){midiInputs.push(input);input.onmidimessage=onMIDIMessage;}midiStateText.textContent=midiInputs.length?`MIDI设备: ${midiInputs.map(i=>i.name).join(', ')}`:'未检测到MIDI输入设备';};connect();access.onstatechange=connect;}catch(err){midiStateText.textContent='MIDI访问被拒绝';}}
+      function onMIDIMessage(event){const data=event.data;if(!data||data.length<3)return;const sb=data[0],note=data[1],vel=data[2],ch=sb&0x0F,mt=sb&0xF0;if(selectedTrackIndex!=='all'&&ch!==parseInt(selectedTrackIndex))return;if(mt===0x90&&vel>0)noteOn(note,vel);else if(mt===0x80||(mt===0x90&&vel===0))noteOff(note);}
+
+      function setupMediaUploads(){
+        $('uploadVideoBtn').addEventListener('click',()=>videoInput.click());
+        videoInput.addEventListener('change',(e)=>{
+          const f=e.target.files[0];
+          if(!f)return;
+          updateVideoStatus('loading');
+          videoInfo.textContent = f.name;
+          
+          const url=URL.createObjectURL(f);
+          displayVideo.src=url;
+          displayVideo.style.display='block';
+          if(videoPlaceholder)videoPlaceholder.style.display='none';
+          
+          // 监听视频加载事件
+          displayVideo.onloadeddata = () => {
+            console.log('视频数据加载完成');
+            console.log('尺寸:', displayVideo.videoWidth, 'x', displayVideo.videoHeight);
+            console.log('时长:', displayVideo.duration);
+            updateVideoStatus('ready');
+            videoInfo.textContent = `${f.name} (${displayVideo.videoWidth}x${displayVideo.videoHeight})`;
+            displayVideo.play().catch(e => console.log('自动播放失败:', e));
+          };
+          
+          displayVideo.onerror = (e) => {
+            console.error('视频加载错误:', displayVideo.error);
+            updateVideoStatus('error');
+            videoInfo.textContent = `${f.name} - 加载失败`;
+          };
+          
+          displayVideo.oncanplay = () => {
+            console.log('视频可以播放');
+            if (!videoLoaded) {
+              updateVideoStatus('ready');
+              videoInfo.textContent = `${f.name} (${displayVideo.videoWidth}x${displayVideo.videoHeight})`;
+            }
+          };
+          
+          displayVideo.load();
+        });
+      }
+      $('uploadMidiBtn').addEventListener('click',()=>midiInput.click());midiInput.addEventListener('change',async(e)=>{const f=e.target.files[0];if(!f)return;initAudioContext();await handleMidiFile(f);});
+      midiStateText.addEventListener('click',()=>{stopMidiFilePlayer();allNotesOff();resetMirror();midiStateText.textContent='已停止MIDI文件';updatePlaybackButtons(false,false);});midiStateText.style.cursor='pointer';
+
+      applyMirrorState(false);setVolume(70);enableWebMidi();setupMediaUploads();updatePlaybackButtons(false,false);updateRecordingUI(false);recordBtn.disabled=true;
+      window.addEventListener('beforeunload',()=>{stopMidiFilePlayer();stopAllNotes();if(isRecording)stopRecording();if(activeMidiAccess)activeMidiAccess.inputs.forEach(i=>i.onmidimessage=null);if(audioContext)audioContext.close();});
+    })();
+  </script>
+</body>
+</html>
